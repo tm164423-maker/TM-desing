@@ -1,0 +1,38 @@
+module.exports = (req, res) => {
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+
+  if (req.method !== "POST") {
+    return res.status(405).json({
+      resposta: "Use o método POST."
+    });
+  }
+
+  const mensagem = String(req.body?.mensagem || "")
+    .toLowerCase()
+    .trim();
+
+  let resposta = "";
+
+  if (/oi|olá|ola|bom dia|boa tarde|boa noite/.test(mensagem)) {
+    resposta = "Olá! 💙 Seja bem-vindo à TM DESIGN! Sou o atendente virtual. Como posso ajudar?";
+  } else if (/preço|preco|valor|tabela/.test(mensagem)) {
+    resposta = "Nossa tabela de preços:\nArte Simples: R$ 35,00\nArte Profissional: R$ 50,00\nKit Instagram: R$ 80,00\nLogo: R$ 100,00\nLogo 3D: R$ 130,00\nBanner: R$ 50,00\nArte para Igreja: R$ 110,00\nArte para Comércio: R$ 130,00.";
+  } else if (/logo/.test(mensagem)) {
+    resposta = "Criamos logos profissionais por R$ 100,00 e logos 3D por R$ 130,00.";
+  } else if (/pedido|comprar|contratar/.test(mensagem)) {
+    resposta = "Para fazer seu pedido, acesse nosso site: https://tm-design-f13256.netlify.app/ e escolha o serviço desejado.";
+  } else if (/pix|pagamento|cartão|cartao/.test(mensagem)) {
+    resposta = "Temos opções de pagamento via Pix e cartão. A produção da arte começa após a confirmação do pagamento.";
+  } else if (/prazo|entrega/.test(mensagem)) {
+    resposta = "O prazo de entrega depende do serviço solicitado. Nossa equipe informa o prazo ao confirmar seu pedido.";
+  } else if (/obrigado|obrigada/.test(mensagem)) {
+    resposta = "Nós da TM DESIGN agradecemos sua preferência! 💙";
+  } else {
+    resposta = "Não entendi sua dúvida. 💙 Você pode perguntar sobre preços, serviços, pedidos ou pagamentos. Nossa equipe também pode ajudar!";
+  }
+
+  return res.status(200).json({
+    empresa: "TM DESIGN",
+    resposta
+  });
+};
