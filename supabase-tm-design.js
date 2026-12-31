@@ -145,42 +145,71 @@ document.addEventListener("DOMContentLoaded", async () => {
   }, true);
 
   const orderForm = $("orcamentoForm");
-  if (orderForm) orderForm.addEventListener("submit", async () => {
+  if (orderForm) orderForm.addEventListener("submit", async (ev) => {
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    const button = $("btnEnviarPedido");
+    const status = $("emailStatus");
+    if (button) { button.disabled = true; button.textContent = "Salvando pedido..."; }
+    const whatsappWindow = window.open("about:blank", "_blank");
     try {
       const nome = $("nome")?.value.trim() || "";
       const telefone = $("telefonePedido")?.value.trim() || "";
       const servico = $("servico")?.value || "";
+      const formato = $("formatoPedido")?.value || "";
+      const quantidade = Number($("quantidadePedido")?.value || 1);
+      const total = $("totalPedido")?.value || "";
       const codigo = "TM-" + Math.floor(100000 + Math.random() * 900000);
-      const detalhes = [
-        "Formato: " + ($("formatoPedido")?.value || ""),
-        "Quantidade: " + ($("quantidadePedido")?.value || "1"),
-        "Prazo: " + ($("prazoPedido")?.value || ""),
-        "Orçamento: " + ($("orcamentoPedido")?.value || ""),
-        "Uso: " + ($("usoPedido")?.value || ""),
-        "Texto: " + ($("textoArte")?.value || ""),
-        "Detalhes: " + ($("detalhes")?.value || "")
-      ].join("\n");
+      const prazo = $("prazoPedido")?.value || "A combinar";
+      const orcamento = $("orcamentoPedido")?.value || "Não informado";
+      const uso = $("usoPedido")?.value || "Não informado";
+      const textoArte = $("textoArte")?.value.trim() || "Não informado";
+      const detalhes = $("detalhes")?.value.trim() || "";
+      const referencia = $("referenciaPedido")?.value.trim() || "Não enviada";
       const { error } = await db.from("pedidos").insert({
-        codigo, nome, telefone, servico,
-        email: "", detalhes, pagamento: "A combinar",
+        codigo, nome, telefone, servico, email: "", pagamento: "A combinar",
+        detalhes: ["Formato: " + formato, "Quantidade: " + quantidade,
+          "Total: " + total, "Prazo: " + prazo, "Orçamento: " + orcamento,
+          "Uso: " + uso, "Texto: " + textoArte, detalhes,
+          "Referência: " + referencia].join("\\n"),
         status: "Aguardando confirmação"
       });
       if (error) throw error;
-      const status = $("emailStatus");
-      if (status) status.textContent = "Pedido também salvo no banco de dados. Código: " + codigo;
+      const mensagem = "NOVO PEDIDO - TM DESIGN\\nCódigo: " + codigo +
+        "\\nCliente: " + nome + "\\nWhatsApp: " + telefone +
+        "\\nServiço: " + servico + "\\nFormato: " + formato +
+        "\\nQuantidade: " + quantidade + "\\nTotal: " + total +
+        "\\nPrazo: " + prazo + "\\nDetalhes: " + detalhes;
+      if (whatsappWindow) whatsappWindow.location.href =
+        "https://wa.me/5589999212656?text=" + encodeURIComponent(mensagem);
+      if (window.emailjs) {
+        try {
+          emailjs.init({ publicKey: "QQJjQQPL2pHfBaSCJ" });
+          await emailjs.send("service_8405dv9", "template_1bt8j0u", {
+            nome, telefone, servico, formato, quantidade, total,
+            prazo, orcamento, uso, textoArte, detalhes, referencia, codigo,
+            formaPagamento: "A combinar", parcelas: "Não se aplica"
+          });
+          if (status) status.textContent = "Pedido salvo no banco de dados e e-mail enviado. Código: " + codigo;
+        } catch (mailError) {
+          if (status) status.textContent = "Pedido salvo no banco de dados. O e-mail não foi confirmado; envie a mensagem pelo WhatsApp. Código: " + codigo;
+        }
+      } else if (status) status.textContent = "Pedido salvo no banco de dados. Código: " + codigo;
+      alert("Pedido registrado! Código: " + codigo + ". Confira o WhatsApp para enviar a notificação.");
+      orderForm.reset();
     } catch (e) {
-      console.error("Supabase pedidos:", e);
-      say("emailStatus", "Não foi possível salvar no banco de dados: " + e.message);
+      if (whatsappWindow) whatsappWindow.close();
+      if (status) status.textContent = "Não foi possível salvar o pedido: " + e.message;
+      alert("Falha ao salvar o pedido: " + e.message);
+    } finally {
+      if (button) { button.disabled = false; button.textContent = "✉️ Enviar pedido por e-mail"; }
     }
   }, true);
 
   const consult = $("consultaPedido");
-  if (consult) consult.addEventListener("submit", async (ev) => {
+  if (consult) consult.addEventListener("submit", (ev) => {
     ev.preventDefault(); ev.stopImmediatePropagation();
-    const code = $("codigoPedido")?.value.trim().toUpperCase();
-    const { data, error } = await db.from("pedidos").select("codigo,status").eq("codigo", code).maybeSingle();
-    if (error) return say("resultadoPedido", "Não foi possível consultar: " + error.message);
-    say("resultadoPedido", data ? "Pedido " + data.codigo + " — " + data.status + "." : "Pedido não encontrado.");
+    say("resultadoPedido", "Para proteger os dados dos clientes, a consulta online ainda precisa de uma validação adicional. Fale com a TM DESIGN pelo WhatsApp e informe seu código.");
+    window.open("https://wa.me/5589999212656?text=" + encodeURIComponent("Olá, TM DESIGN! Quero consultar meu pedido: " + ($("codigoPedido")?.value.trim() || "")), "_blank", "noopener,noreferrer");
   }, true);
 
   const openAdmin = $("abrirAdmin");
