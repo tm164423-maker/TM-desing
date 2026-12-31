@@ -16,7 +16,7 @@ async function checkAdmin() {
 }
 
 async function loadImages() {
-  const { data, error } = await db.from("imagens").select("*").order("criado_em", { ascending: false });
+  const { data, error } = await db.from("artes").select("*").order("criado_em", { ascending: false });
   if (error) throw error;
   const gallery = $("artesCadastradas");
   const adminList = $("listaArtesAdmin");
@@ -27,37 +27,52 @@ async function loadImages() {
       card.className = "product-card";
       card.dataset.supabaseArte = "1";
       const img = document.createElement("img");
-      img.src = a.imagem_url; img.alt = a.nome; img.loading = "lazy";
+      img.src = a.imagem; img.alt = a.nome; img.loading = "lazy";
       img.style = "width:100%;height:180px;object-fit:cover;border-radius:10px;margin-bottom:12px";
       const h = document.createElement("h3"); h.textContent = a.nome;
       const p = document.createElement("p"); p.textContent = a.descricao || "";
-      card.append(img, h, p);
+      const price = document.createElement("div");
+      price.className = "product-price";
+      price.textContent = "R$ " + Number(a.preco || 0).toLocaleString("pt-BR", {minimumFractionDigits:2, maximumFractionDigits:2});
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "action-btn"; btn.textContent = "Solicitar esta arte";
+      btn.addEventListener("click", () => {
+        const msg = "Olá, TM DESIGN! Quero solicitar esta arte: " + a.nome + " — R$ " + Number(a.preco || 0).toFixed(2).replace(".", ",");
+        window.open("https://wa.me/5589999212656?text=" + encodeURIComponent(msg), "_blank", "noopener,noreferrer");
+      });
+      card.append(img, h, p, price, btn);
       gallery.append(card);
     });
   }
   if (adminList) {
     adminList.replaceChildren();
-    if (!data?.length) { adminList.textContent = "Nenhuma imagem cadastrada."; return; }
+    if (!data?.length) { adminList.textContent = "Nenhuma arte cadastrada."; return; }
     const table = document.createElement("table"); table.className = "simple-table";
-    table.innerHTML = "<thead><tr><th>Imagem</th><th>Nome</th><th>Ação</th></tr></thead><tbody></tbody>";
+    table.innerHTML = "<thead><tr><th>Imagem</th><th>Nome</th><th>Preço</th><th>Ação</th></tr></thead><tbody></tbody>";
     const tbody = table.querySelector("tbody");
     data.forEach(a => {
       const tr = document.createElement("tr");
       const tdImg = document.createElement("td"), img = document.createElement("img");
-      img.src = a.imagem_url; img.alt = a.nome; img.style = "width:70px;height:55px;object-fit:cover";
+      img.src = a.imagem; img.alt = a.nome; img.style = "width:70px;height:55px;object-fit:cover";
       tdImg.append(img);
       const tdName = document.createElement("td"); tdName.textContent = a.nome;
+      const tdPrice = document.createElement("td"); tdPrice.textContent = "R$ " + Number(a.preco || 0).toFixed(2).replace(".", ",");
       const tdAction = document.createElement("td"), btn = document.createElement("button");
       btn.type = "button"; btn.className = "action-btn outline"; btn.textContent = "Excluir";
       btn.addEventListener("click", async () => {
-        if (!confirm("Excluir esta imagem?")) return;
-        const { error: delError } = await db.from("imagens").delete().eq("id", a.id);
+        if (!confirm("Excluir esta arte?")) return;
+        const { error: delError } = await db.from("artes").delete().eq("id", a.id);
         if (delError) return say("novaArteMsg", "Erro ao excluir: " + delError.message);
-        if (a.caminho_arquivo) await db.storage.from(BUCKET).remove([a.caminho_arquivo]);
-        say("novaArteMsg", "Imagem excluída.");
+        const marker = "/storage/v1/object/public/" + BUCKET + "/";
+        const path = a.imagem?.includes(marker) ? decodeURIComponent(a.imagem.split(marker)[1]) : null;
+        if (path) {
+          const { error: storageError } = await db.storage.from(BUCKET).remove([path]);
+          if (storageError) console.warn("Registro excluído, mas o arquivo não foi removido:", storageError.message);
+        }
+        say("novaArteMsg", "Arte excluída.");
         await loadImages();
       });
-      tdAction.append(btn); tr.append(tdImg, tdName, tdAction); tbody.append(tr);
+      tdAction.append(btn); tr.append(tdImg, tdName, tdPrice, tdAction); tbody.append(tr);
     });
     adminList.append(table);
   }
@@ -121,27 +136,39 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (uploadForm) uploadForm.addEventListener("submit", async (ev) => {
     ev.preventDefault(); ev.stopImmediatePropagation();
     const msg = $("novaArteMsg");
+    const submit = uploadForm.querySelector('button[type="submit"]');
     try {
       if (!(await checkAdmin())) throw new Error("Entre no painel administrativo primeiro.");
       const file = $("novaArteArquivo")?.files?.[0];
       const title = $("novaArteNome")?.value.trim();
       const description = $("novaArteDescricao")?.value.trim() || "";
+      const price = Number($("novaArtePreco")?.value || 0);
       if (!file || !title) throw new Error("Informe o nome e escolha uma imagem.");
       if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) throw new Error("Use PNG, JPG ou WEBP.");
       if (file.size > 5 * 1024 * 1024) throw new Error("A imagem deve ter no máximo 5 MB.");
-      msg.textContent = "Enviando imagem...";
+      if (!Number.isFinite(price) || price < 0) throw new Error("Informe um preço válido.");
+      if (submit) { submit.disabled = true; submit.textContent = "Enviando imagem..."; }
+      msg.textContent = "Enviando imagem para o Supabase...";
       const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
       const path = Date.now() + "-" + crypto.randomUUID() + "." + ext;
       const { error: upError } = await db.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
       if (upError) throw upError;
       const { data: pub } = db.storage.from(BUCKET).getPublicUrl(path);
-      const { error: rowError } = await db.from("imagens").insert({
-        nome: title, descricao: description, imagem_url: pub.publicUrl, caminho_arquivo: path
+      const { error: rowError } = await db.from("artes").insert({
+        nome: title, descricao: description, preco: price, imagem: pub.publicUrl
       });
-      if (rowError) { await db.storage.from(BUCKET).remove([path]); throw rowError; }
+      if (rowError) {
+        await db.storage.from(BUCKET).remove([path]);
+        throw rowError;
+      }
       msg.textContent = "Imagem salva no Supabase e publicada no site!";
-      uploadForm.reset(); await loadImages();
-    } catch (e) { msg.textContent = "Falha ao enviar imagem: " + e.message; }
+      uploadForm.reset();
+      await loadImages();
+    } catch (e) {
+      msg.textContent = "Falha ao enviar imagem: " + (e.message || "Erro desconhecido");
+    } finally {
+      if (submit) { submit.disabled = false; submit.textContent = "＋ Salvar imagem no site"; }
+    }
   }, true);
 
   const orderForm = $("orcamentoForm");
