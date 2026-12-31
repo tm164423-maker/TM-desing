@@ -1,4 +1,5 @@
 const https=require("https");
+const { neon } = require("@neondatabase/serverless");
 const REPO="tm164423-maker/TM-desing",BRANCH="main",FOLDER="imagens",MAX_BYTES=3*1024*1024;
 function github(path,method,body){
  return new Promise((resolve,reject)=>{
@@ -53,13 +54,24 @@ module.exports=async(req,res)=>{
    const name=Date.now()+"-"+slug(title)+"."+ext,path=FOLDER+"/"+name;
    await github("/repos/"+REPO+"/contents/"+path,"PUT",{message:"Adicionar imagem à galeria TM DESIGN",branch:BRANCH,content:bytes.toString("base64")});
    const c=await getCatalog();c.items.unshift({name,title,description,price});await saveCatalog(c);
+   if(process.env.DATABASE_URL){
+    const sql=neon(process.env.DATABASE_URL);
+    const imageUrl="https://raw.githubusercontent.com/"+REPO+"/"+BRANCH+"/"+FOLDER+"/"+encodeURIComponent(name);
+    await sql`INSERT INTO public.artes (nome, descricao, preco, imagem, ativo) VALUES (${title}, ${description}, ${price}, ${imageUrl}, TRUE)`;
+   }
    return res.status(201).json({ok:true,name});
   }
   if(req.method==="DELETE"){
    const name=String(body.name||"");if(!/^[0-9]+-[a-z0-9-]+\.(png|jpg|webp)$/.test(name))return res.status(400).json({error:"Nome de imagem inválido."});
    const path=FOLDER+"/"+name,file=await github("/repos/"+REPO+"/contents/"+path+"?ref="+BRANCH,"GET");
    await github("/repos/"+REPO+"/contents/"+path,"DELETE",{message:"Excluir imagem da galeria TM DESIGN",branch:BRANCH,sha:file.sha});
-   const c=await getCatalog();c.items=c.items.filter(x=>x.name!==name);await saveCatalog(c);return res.status(200).json({ok:true});
+   const c=await getCatalog();c.items=c.items.filter(x=>x.name!==name);await saveCatalog(c);
+   if(process.env.DATABASE_URL){
+    const sql=neon(process.env.DATABASE_URL);
+    const imageUrl="https://raw.githubusercontent.com/"+REPO+"/"+BRANCH+"/"+FOLDER+"/"+encodeURIComponent(name);
+    await sql`UPDATE public.artes SET ativo = FALSE WHERE imagem = ${imageUrl}`;
+   }
+   return res.status(200).json({ok:true});
   }
   return res.status(405).json({error:"Método não permitido."});
  }catch(e){console.error("TM DESIGN images API:",e);return res.status(500).json({error:e.message||"Erro interno ao processar imagem."})}
