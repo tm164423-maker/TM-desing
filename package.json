@@ -1,4 +1,3 @@
-
 {
   "name": "tm-design-assistente",
   "version": "1.0.0",
@@ -8,6 +7,7 @@
   },
   "dependencies": {
     "express": "^4.21.2",
-    "openai": "^4.77.0"
+    "openai": "^4.77.0",
+    "@neondatabase/serverless": "^1.0.1"
   }
 }
