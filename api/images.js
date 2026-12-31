@@ -40,7 +40,17 @@ module.exports=async(req,res)=>{
  if(!process.env.GITHUB_TOKEN)return res.status(500).json({error:"Falta configurar GITHUB_TOKEN nas variáveis de ambiente da Vercel."});
  try{
   if(req.method==="GET"){
-   const c=await getCatalog();return res.status(200).json({images:c.items.map(x=>({...x,url:"https://raw.githubusercontent.com/"+REPO+"/"+BRANCH+"/"+FOLDER+"/"+encodeURIComponent(x.name)}))});
+   const c=await getCatalog();
+   if(process.env.DATABASE_URL){
+    const sql=neon(process.env.DATABASE_URL);
+    for(const item of c.items){
+     const imageUrl="https://raw.githubusercontent.com/"+REPO+"/"+BRANCH+"/"+FOLDER+"/"+encodeURIComponent(item.name);
+     await sql`INSERT INTO public.artes (nome, descricao, preco, imagem, ativo)
+       SELECT ${item.title||item.name}, ${item.description||""}, ${Number(item.price)||0}, ${imageUrl}, TRUE
+       WHERE NOT EXISTS (SELECT 1 FROM public.artes WHERE imagem = ${imageUrl})`;
+    }
+   }
+   return res.status(200).json({images:c.items.map(x=>({...x,url:"https://raw.githubusercontent.com/"+REPO+"/"+BRANCH+"/"+FOLDER+"/"+encodeURIComponent(x.name)}))});
   }
   const secret=process.env.TM_UPLOAD_SECRET;
   if(!secret)return res.status(500).json({error:"Falta configurar TM_UPLOAD_SECRET na Vercel."});
